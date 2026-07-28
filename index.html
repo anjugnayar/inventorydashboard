@@ -830,6 +830,46 @@ svg.leaflet-image-layer.leaflet-interactive path {
     padding:8px 12px;font-size:11px;color:var(--text-dim);backdrop-filter:blur(4px);
   }
 
+  .map-controls{
+    position:absolute;top:14px;right:14px;z-index:500;
+    display:flex;gap:8px;
+  }
+  .map-filter-bar{
+    position:absolute;top:14px;left:66px;z-index:500;
+    display:flex;align-items:center;gap:8px;
+    background:rgba(255,255,255,0.95);border:1px solid var(--line);border-radius:10px;
+    padding:5px 7px;backdrop-filter:blur(4px);box-shadow:0 1px 3px rgba(0,0,0,0.08);
+  }
+  .seg.mini{padding:2px;gap:2px;}
+  .seg.mini button{padding:5px 9px;font-size:11px;}
+  .chip.mini{padding:5px 10px;font-size:11px;}
+  .map-btn{
+    display:flex;align-items:center;gap:6px;
+    background:rgba(255,255,255,0.95);border:1px solid var(--line);border-radius:8px;
+    padding:8px 12px;font-size:11.5px;font-weight:600;color:var(--text-dim);cursor:pointer;
+    backdrop-filter:blur(4px);transition:.15s;font-family:'Inter',sans-serif;
+    box-shadow:0 1px 3px rgba(0,0,0,0.08);
+  }
+  .map-btn svg{width:14px;height:14px;flex-shrink:0;}
+  .map-btn:hover{border-color:#b9b2a0;color:var(--text);}
+  .map-btn.active{background:rgba(201,122,31,0.12);border-color:var(--amber);color:var(--amber);}
+
+  .map-wrap.fullscreen{
+    position:fixed !important;inset:0;z-index:3000;
+    width:100vw;height:100vh;
+  }
+
+  .leaflet-tooltip.loc-tooltip{
+    background:rgba(255,255,255,0.97);border:1px solid var(--line);border-radius:7px;
+    box-shadow:0 2px 8px rgba(0,0,0,0.15);padding:5px 8px;
+    font-family:'Inter',sans-serif;pointer-events:none;opacity:1;
+  }
+  .leaflet-tooltip.loc-tooltip::before{border-top-color:var(--line);}
+  .map-label-name{display:block;font-size:11px;font-weight:700;color:var(--text);white-space:nowrap;}
+  .map-label-vals{display:block;font-size:10px;color:var(--text-dim);white-space:nowrap;margin-top:1px;}
+  .map-label-vals .ms{color:var(--ms-color);font-weight:600;}
+  .map-label-vals .hsd{color:var(--hsd-color);font-weight:600;}
+
   .side{
     width:400px;flex-shrink:0;background:var(--panel);border-left:1px solid var(--line);
     display:flex;flex-direction:column;min-height:0;
@@ -929,9 +969,9 @@ svg.leaflet-image-layer.leaflet-interactive path {
       <div class="filter-group">
         <h3>Product</h3>
         <div class="seg" id="productSeg">
-          <button data-v="ALL" class="active">All</button>
-          <button data-v="MS" class="ms">MS</button>
-          <button data-v="HSD" class="hsd">HSD</button>
+          <button class="product-btn active" data-v="ALL">All</button>
+          <button class="product-btn ms" data-v="MS">MS</button>
+          <button class="product-btn hsd" data-v="HSD">HSD</button>
         </div>
       </div>
 
@@ -993,6 +1033,24 @@ svg.leaflet-image-layer.leaflet-interactive path {
     <div class="content">
       <div class="map-wrap">
         <div id="map"></div>
+        <div class="map-filter-bar" id="mapFilterBar">
+          <div class="seg mini">
+            <button class="product-btn active" data-v="ALL">All</button>
+            <button class="product-btn ms" data-v="MS">MS</button>
+            <button class="product-btn hsd" data-v="HSD">HSD</button>
+          </div>
+          <div class="chip transit-zero mini" data-v="zero">Zero In-Transit</div>
+        </div>
+        <div class="map-controls">
+          <button class="map-btn" id="labelsBtn" title="Show location name and MS/HSD days cover on the map">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2H2v9l10.29 10.29a1 1 0 0 0 1.41 0l7.29-7.29a1 1 0 0 0 0-1.41L11 2Z"/><circle cx="6.5" cy="6.5" r="1.5"/></svg>
+            Labels
+          </button>
+          <button class="map-btn" id="fullscreenBtn" title="Expand map to full screen">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+            Fullscreen
+          </button>
+        </div>
         <div class="map-badge" id="mapBadge">— locations plotted</div>
       </div>
       <div class="side">
@@ -1077,6 +1135,7 @@ const state = {
   types: new Set(TYPE_ORDER),
   crit: new Set(),      // subset of 0,1,2,3
   zeroTransitOnly: false,
+  showLabels: false,
   search: "",
   selectedPlant: null,
   asOf: null,
@@ -1371,10 +1430,16 @@ function gaugeSvg(v, sizeOuter, ring) {
     </svg>`;
 }
 
+function markerSize(rec) {
+  const v = coverValue(rec);
+  const critical = v !== null && v <= 3;
+  return critical ? 30 : 24;
+}
+
 function markerIcon(rec) {
   const v = coverValue(rec);
   const critical = v !== null && v <= 3;
-  const size = critical ? 30 : 24;
+  const size = markerSize(rec);
   const svg = gaugeSvg(v, size, critical ? 5 : 4);
   return L.divIcon({
     className: critical ? "leaflet-div-icon pulse" : "leaflet-div-icon",
@@ -1383,6 +1448,12 @@ function markerIcon(rec) {
     iconAnchor: [size / 2, size / 2],
     popupAnchor: [0, -size / 2],
   });
+}
+
+function mapLabelHtml(rec) {
+  const msLabel = rec.MS.daysCover !== null && rec.MS.daysCover !== undefined ? fmtCover(rec.MS.daysCover) : "–";
+  const hsdLabel = rec.HSD.daysCover !== null && rec.HSD.daysCover !== undefined ? fmtCover(rec.HSD.daysCover) : "–";
+  return `<div class="map-label-name">${rec.location}</div><div class="map-label-vals"><span class="ms">MS ${msLabel}</span> · <span class="hsd">HSD ${hsdLabel}</span></div>`;
 }
 
 function popupHtml(rec) {
@@ -1413,6 +1484,13 @@ function renderMap(list) {
     if (!lm || lm.lat == null || lm.lon == null || isNaN(lm.lat) || isNaN(lm.lon)) continue;
     const marker = L.marker([lm.lat, lm.lon], { icon: markerIcon(rec) });
     marker.bindPopup(popupHtml(rec));
+    if (state.showLabels) {
+      const size = markerSize(rec);
+      marker.bindTooltip(mapLabelHtml(rec), {
+        permanent: true, direction: "top", offset: [0, -(size / 2 + 3)],
+        className: "loc-tooltip", opacity: 1
+      });
+    }
     marker.on("click", () => selectLocation(rec.plantCode));
     marker.addTo(markerLayer);
     markersByPlant[rec.plantCode] = marker;
@@ -1516,12 +1594,37 @@ function buildTypeChips() {
   });
 }
 
+function wireMapControls() {
+  const labelsBtn = document.getElementById("labelsBtn");
+  labelsBtn.addEventListener("click", () => {
+    state.showLabels = !state.showLabels;
+    labelsBtn.classList.toggle("active", state.showLabels);
+    renderMap(filteredRecords());
+  });
+
+  const fullscreenBtn = document.getElementById("fullscreenBtn");
+  const mapWrap = document.querySelector(".map-wrap");
+  const exitIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21H5a2 2 0 0 1-2-2v-3m18 0v3a2 2 0 0 1-2 2h-3M3 8V5a2 2 0 0 1 2-2h3m11 0h3a2 2 0 0 1 2 2v3"/></svg>';
+  const enterIcon = fullscreenBtn.querySelector("svg").outerHTML;
+
+  function setFullscreen(on) {
+    mapWrap.classList.toggle("fullscreen", on);
+    fullscreenBtn.classList.toggle("active", on);
+    fullscreenBtn.innerHTML = (on ? exitIcon : enterIcon) + (on ? " Exit Fullscreen" : " Fullscreen");
+    setTimeout(() => map.invalidateSize(), 260);
+  }
+
+  fullscreenBtn.addEventListener("click", () => setFullscreen(!mapWrap.classList.contains("fullscreen")));
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && mapWrap.classList.contains("fullscreen")) setFullscreen(false);
+  });
+}
+
 function wireFilters() {
-  document.getElementById("productSeg").querySelectorAll("button").forEach(btn => {
+  document.querySelectorAll(".product-btn").forEach(btn => {
     btn.addEventListener("click", () => {
-      document.getElementById("productSeg").querySelectorAll("button").forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
       state.product = btn.getAttribute("data-v");
+      document.querySelectorAll(".product-btn").forEach(b => b.classList.toggle("active", b.getAttribute("data-v") === state.product));
       renderAll();
     });
   });
@@ -1541,10 +1644,10 @@ function wireFilters() {
     renderAll();
   });
 
-  document.querySelectorAll("#transitChips .chip").forEach(chip => {
+  document.querySelectorAll(".chip.transit-zero").forEach(chip => {
     chip.addEventListener("click", () => {
       state.zeroTransitOnly = !state.zeroTransitOnly;
-      chip.classList.toggle("active", state.zeroTransitOnly);
+      document.querySelectorAll(".chip.transit-zero").forEach(c => c.classList.toggle("active", state.zeroTransitOnly));
       renderAll();
     });
   });
@@ -1557,11 +1660,11 @@ function wireFilters() {
     state.zeroTransitOnly = false;
     state.search = "";
     document.getElementById("searchBox").value = "";
-    document.getElementById("productSeg").querySelectorAll("button").forEach(b => b.classList.toggle("active", b.getAttribute("data-v") === "ALL"));
+    document.querySelectorAll(".product-btn").forEach(b => b.classList.toggle("active", b.getAttribute("data-v") === "ALL"));
     document.querySelectorAll("#regionChips .chip").forEach(c => c.classList.add("active"));
     document.querySelectorAll("#typeChips .chip").forEach(c => c.classList.add("active"));
     document.querySelectorAll("#critChips .chip").forEach(c => c.classList.remove("active"));
-    document.querySelectorAll("#transitChips .chip").forEach(c => c.classList.remove("active"));
+    document.querySelectorAll(".chip.transit-zero").forEach(c => c.classList.remove("active"));
     renderAll();
   });
 
@@ -1649,6 +1752,7 @@ function boot() {
   buildRegionChips();
   buildTypeChips();
   wireFilters();
+  wireMapControls();
   // Deliberately NOT auto-loading any bundled sample data — this dashboard is
   // hosted at a fixed link and reused daily, so it must never show a previous
   // day's numbers by accident. It always starts empty until a file is uploaded.

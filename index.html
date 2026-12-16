@@ -833,7 +833,8 @@ svg.leaflet-image-layer.leaflet-interactive path {
 
   .map-controls{
     position:absolute;top:14px;right:14px;z-index:500;
-    display:flex;gap:8px;
+    display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;
+    max-width:calc(100% - 350px);
   }
   .map-filter-bar{
     position:absolute;top:14px;left:66px;z-index:500;
@@ -841,6 +842,8 @@ svg.leaflet-image-layer.leaflet-interactive path {
     background:rgba(255,255,255,0.95);border:1px solid var(--line);border-radius:10px;
     padding:5px 7px;backdrop-filter:blur(4px);box-shadow:0 1px 3px rgba(0,0,0,0.08);
   }
+  .map-filter-bar{flex-direction:column;align-items:flex-start;gap:6px;}
+  .map-filter-bar .bar-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
   .seg.mini{padding:2px;gap:2px;}
   .seg.mini button{padding:5px 9px;font-size:11px;}
   .chip.mini{padding:5px 10px;font-size:11px;}
@@ -1038,12 +1041,15 @@ svg.leaflet-image-layer.leaflet-interactive path {
       <div class="map-wrap">
         <div id="map"></div>
         <div class="map-filter-bar" id="mapFilterBar">
-          <div class="seg mini">
-            <button class="product-btn active" data-v="ALL">All</button>
-            <button class="product-btn ms" data-v="MS">MS</button>
-            <button class="product-btn hsd" data-v="HSD">HSD</button>
+          <div class="bar-row">
+            <div class="seg mini">
+              <button class="product-btn active" data-v="ALL">All</button>
+              <button class="product-btn ms" data-v="MS">MS</button>
+              <button class="product-btn hsd" data-v="HSD">HSD</button>
+            </div>
+            <div class="chip transit-zero mini" data-v="zero">Zero In-Transit</div>
           </div>
-          <div class="chip transit-zero mini" data-v="zero">Zero In-Transit</div>
+          <div class="bar-row" id="mapRegionChips"></div>
         </div>
         <div class="map-controls">
           <select class="map-btn map-select" id="basemapSelect" title="Change map background"></select>
@@ -1641,17 +1647,26 @@ function renderAll() {
 
 /* ---------------------------- Filter UI wiring ---------------------------- */
 
+function syncRegionChips() {
+  document.querySelectorAll(".region-chip").forEach(c =>
+    c.classList.toggle("active", state.regions.has(c.getAttribute("data-region"))));
+}
+
 function buildRegionChips() {
-  const el = document.getElementById("regionChips");
-  el.innerHTML = REGION_ORDER.map(r =>
-    `<div class="chip active" data-region="${r}" style="border-color:${REGION_COLORS[r]}55;">${r[0]}${r.slice(1).toLowerCase()}</div>`
-  ).join("");
-  el.querySelectorAll(".chip").forEach(chip => {
-    chip.addEventListener("click", () => {
-      const r = chip.getAttribute("data-region");
-      if (state.regions.has(r)) { state.regions.delete(r); chip.classList.remove("active"); }
-      else { state.regions.add(r); chip.classList.add("active"); }
-      renderAll();
+  ["regionChips", "mapRegionChips"].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const mini = id === "mapRegionChips" ? " mini" : "";
+    el.innerHTML = REGION_ORDER.map(r =>
+      `<div class="chip region-chip${mini} active" data-region="${r}" style="border-color:${REGION_COLORS[r]}55;">${r[0]}${r.slice(1).toLowerCase()}</div>`
+    ).join("");
+    el.querySelectorAll(".chip").forEach(chip => {
+      chip.addEventListener("click", () => {
+        const r = chip.getAttribute("data-region");
+        if (state.regions.has(r)) state.regions.delete(r); else state.regions.add(r);
+        syncRegionChips();
+        renderAll();
+      });
     });
   });
 }
@@ -1735,7 +1750,7 @@ function wireFilters() {
     state.search = "";
     document.getElementById("searchBox").value = "";
     document.querySelectorAll(".product-btn").forEach(b => b.classList.toggle("active", b.getAttribute("data-v") === "ALL"));
-    document.querySelectorAll("#regionChips .chip").forEach(c => c.classList.add("active"));
+    syncRegionChips();
     document.querySelectorAll("#typeChips .chip").forEach(c => c.classList.add("active"));
     document.querySelectorAll("#critChips .chip").forEach(c => c.classList.remove("active"));
     document.querySelectorAll(".chip.transit-zero").forEach(c => c.classList.remove("active"));
